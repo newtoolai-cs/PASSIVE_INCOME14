@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TikTok Stats Checker</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+html, body {
+  width: 100%; height: 100%;
+  background: #111;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+  font-family: 'Inter', sans-serif;
+}
+
+/* ── Phone wrapper ── */
+#phone {
+  position: relative;
+  width: min(390px, 100vw);
+  height: min(844px, 100vh);
+  overflow: hidden;
+  border-radius: clamp(0px, 5vw, 44px);
+  box-shadow: 0 0 0 2px #333, 0 20px 80px #000;
+  background: #000;
+}
+
+/* ── Video background ── */
+#bgCanvas {
+  position: absolute;
+  inset: 0; width: 100%; height: 100%;
+  z-index: 0;
+}
+
+/* ── X chevron canvas on top of video ── */
+#xCanvas {
+  position: absolute;
+  inset: 0; width: 100%; height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* ── Profile card ── */
+#card {
+  position: absolute;
+  top: 16px; left: 14px; right: 14px;
+  background: rgba(14,14,18,0.92);
+  border-radius: 20px;
+  padding: 18px 16px 16px;
+  z-index: 10;
+  display: flex; flex-direction: column; align-items: center;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.06);
+}
+
+.av-wrap { position: relative; margin-bottom: 8px; }
+.av-circle {
+  width: 70px; height: 70px; border-radius: 50%;
+  background: linear-gradient(135deg,#aaa,#555);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 30px; overflow: hidden;
+  border: 3px solid rgba(255,255,255,0.15);
+}
+.av-circle img { width:100%; height:100%; object-fit:cover; border-radius:50%; }
+.vbadge {
+  position: absolute; bottom:1px; right:1px;
+  width:21px; height:21px; border-radius:50%;
+  background:#1de9f5; border:2.5px solid #0e0e12;
+  display:flex; align-items:center; justify-content:center;
+  font-size:9px; color:#fff; font-weight:900;
+  box-shadow: 0 2px 8px rgba(29,233,245,.6);
+}
+
+.uname {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 17px; font-weight: 800;
+  color: #fff; margin-bottom: 14px;
+  text-align: center; letter-spacing: .2px;
+}
+
+.stats {
+  display:flex; width:100%;
+}
+.stat {
+  flex:1; display:flex; flex-direction:column;
+  align-items:center; gap:3px;
+}
+.stat + .stat { border-left: 1px solid rgba(255,255,255,.1); }
+.sval {
+  font-family:'Montserrat',sans-serif;
+  font-size:22px; font-weight:900;
+  color:#1de9f5; line-height:1;
+  min-width:60px; text-align:center;
+}
+.slbl {
+  font-size:11px; font-weight:500;
+  color:rgba(255,255,255,.45); letter-spacing:.1px;
+}
+
+/* ── Ball ── */
+#ball {
+  position: absolute;
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+  border: 3px solid rgba(255,255,255,.88);
+  box-shadow: 0 3px 14px rgba(0,0,0,.45), 0 0 10px rgba(29,233,245,.35);
+  background: linear-gradient(135deg,#bbb,#666);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  /* positioned by JS via transform */
+  transform: translate(0px, 0px);
+  will-change: transform;
+}
+#ball img { width:100%; height:100%; object-fit:cover; border-radius:50%; }
+</style>
+</head>
+<body>
+<div id="phone">
+  <!-- Animated video-like background -->
+  <canvas id="bgCanvas"></canvas>
+  <!-- X chevrons -->
+  <canvas id="xCanvas"></canvas>
+  <!-- Bouncing ball -->
+  <div id="ball">👤</div>
+  <!-- Profile card -->
+  <div id="card">
+    <div class="av-wrap">
+      <div class="av-circle" id="avEl">👤</div>
+      <div class="vbadge" id="vbadge">✓</div>
+    </div>
+    <div class="uname" id="uname">Loading…</div>
+    <div class="stats">
+      <div class="stat"><div class="sval" id="sv0">0</div><div class="slbl">Following</div></div>
+      <div class="stat"><div class="sval" id="sv1">0</div><div class="slbl">Followers</div></div>
+      <div class="stat"><div class="sval" id="sv2">0</div><div class="slbl">Likes</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// PROFILES
+// ═══════════════════════════════════════════════════════════════
+const PROFILES = [
+  { name:'Juani Fer',         emoji:'😄', verified:true,  following:3000,   followers:1000000, likes:165400  },
+  { name:'🌹~ahrorch4ik~🌹', emoji:'🕌', verified:true,  following:55,     followers:24000,   likes:2000    },
+  { name:'Tik Tok uz',        emoji:'📱', verified:false, following:108,    followers:10600,   likes:3200    },
+  { name:'АЛЄ𝕏 2.0',         emoji:'🧑', verified:true,  following:320,    followers:39000,   likes:40500   },
+  { name:'Islom Mirzo',       emoji:'🎤', verified:true,  following:340,    followers:207200,  likes:27800   },
+];
+
+// ═══════════════════════════════════════════════════════════════
+// DOM REFS
+// ═══════════════════════════════════════════════════════════════
+const phoneEl   = document.getElementById('phone');
+const bgCvs     = document.getElementById('bgCanvas');
+const bgCtx     = bgCvs.getContext('2d');
+const xCvs      = document.getElementById('xCanvas');
+const xCtx      = xCvs.getContext('2d');
+const ballEl    = document.getElementById('ball');
+const avEl      = document.getElementById('avEl');
+const vbadge    = document.getElementById('vbadge');
+const unameEl   = document.getElementById('uname');
+const sv        = [0,1,2].map(i=>document.getElementById('sv'+i));
+
+// ═══════════════════════════════════════════════════════════════
+// DIMENSIONS
+// ═══════════════════════════════════════════════════════════════
+let W, H;
+function resize() {
+  W = bgCvs.width  = xCvs.width  = phoneEl.offsetWidth;
+  H = bgCvs.height = xCvs.height = phoneEl.offsetHeight;
+}
+resize();
+
+// ═══════════════════════════════════════════════════════════════
+// ANIMATED BACKGROUND  — mimics a real TikTok video:
+// A person-shaped silhouette on a room background, animated
+// ═══════════════════════════════════════════════════════════════
+let bgT = 0;
+
+// Build some "room" blobs for background interest
+const roomBlobs = Array.from({length:6},(_,i)=>({
+  x: Math.random(), y: Math.random(),
+  r: 60+Math.random()*120,
+  h: [210,200,190,30,20,220][i],
+  s: 40+Math.random()*30,
+  l: 20+Math.random()*20,
+  a: .18+Math.random()*.18,
+  phase: Math.random()*Math.PI*2
+}));
+
+function drawBg() {
+  bgT += 0.012;
+  bgCtx.clearRect(0,0,W,H);
+
+  // Room-like dark gradient (person lying in bed / dark room)
+  const grad = bgCtx.createLinearGradient(0,0,W,H);
+  grad.addColorStop(0,'#2a1f1a');
+  grad.addColorStop(.4,'#1a1614');
+  grad.addColorStop(1,'#0e0e10');
+  bgCtx.fillStyle = grad;
+  bgCtx.fillRect(0,0,W,H);
+
+  // Subtle moving light blobs (room light / lamp)
+  roomBlobs.forEach(b=>{
+    const pulse = .7+.3*Math.sin(bgT*.4+b.phase);
+    const g = bgCtx.createRadialGradient(
+      b.x*W, b.y*H, 0,
+      b.x*W, b.y*H, b.r*pulse
+    );
+    g.addColorStop(0,`hsla(${b.h},${b.s}%,${b.l+8}%,${b.a*pulse})`);
+    g.addColorStop(1,`hsla(${b.h},${b.s}%,${b.l}%,0)`);
+    bgCtx.fillStyle=g;
+    bgCtx.beginPath();
+    bgCtx.arc(b.x*W,b.y*H,b.r*pulse*1.5,0,Math.PI*2);
+    bgCtx.fill();
+  });
+
+  // Person silhouette (head + torso, like someone looking up at camera)
+  const cx = W*.5, cy = H*.62;
+  const scale = W/390;
+
+  bgCtx.save();
+
+  // Torso/shoulders
+  bgCtx.beginPath();
+  bgCtx.ellipse(cx, cy+90*scale, 130*scale, 90*scale, 0, 0, Math.PI*2);
+  bgCtx.fillStyle='rgba(30,22,18,0.85)';
+  bgCtx.fill();
+
+  // Neck
+  bgCtx.beginPath();
+  bgCtx.ellipse(cx, cy+22*scale, 28*scale, 32*scale, 0,0,Math.PI*2);
+  bgCtx.fillStyle='rgba(35,26,20,0.8)';
+  bgCtx.fill();
+
+  // Head
+  bgCtx.beginPath();
+  bgCtx.ellipse(cx, cy-20*scale, 70*scale, 80*scale, 0,0,Math.PI*2);
+  bgCtx.fillStyle='rgba(45,32,25,0.85)';
+  bgCtx.fill();
+
+  // Hair
+  bgCtx.beginPath();
+  bgCtx.ellipse(cx, cy-70*scale, 68*scale, 40*scale, 0, Math.PI, Math.PI*2);
+  bgCtx.fillStyle='rgba(15,10,8,0.9)';
+  bgCtx.fill();
+
+  // Face highlight (skin tone)
+  const faceG = bgCtx.createRadialGradient(cx,cy-20*scale,0,cx,cy-20*scale,65*scale);
+  faceG.addColorStop(0,'rgba(160,110,70,0.25)');
+  faceG.addColorStop(1,'transparent');
+  bgCtx.fillStyle=faceG;
+  bgCtx.beginPath();
+  bgCtx.ellipse(cx,cy-20*scale,65*scale,75*scale,0,0,Math.PI*2);
+  bgCtx.fill();
+
+  // Subtle breathing animation — chest
+  const breathe = 1+.015*Math.sin(bgT*.8);
+  bgCtx.beginPath();
+  bgCtx.ellipse(cx, cy+100*scale, 120*scale*breathe, 80*scale, 0,0,Math.PI*2);
+  bgCtx.fillStyle='rgba(25,18,14,0.5)';
+  bgCtx.fill();
+
+  bgCtx.restore();
+
+  // Pillow / bed suggestion at bottom
+  const pillowG = bgCtx.createLinearGradient(0,H*.8,0,H);
+  pillowG.addColorStop(0,'rgba(50,40,35,0)');
+  pillowG.addColorStop(1,'rgba(60,50,42,0.6)');
+  bgCtx.fillStyle=pillowG;
+  bgCtx.fillRect(0,H*.8,W,H*.2);
+
+  // Subtle wall corner top-right
+  bgCtx.fillStyle='rgba(255,255,255,.025)';
+  bgCtx.beginPath();
+  bgCtx.moveTo(W*.65,0); bgCtx.lineTo(W,0); bgCtx.lineTo(W,H*.35);
+  bgCtx.fill();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CHEVRON GEOMETRY
+// Two V-shapes forming an X:
+//   Left  >  : outer-top-left → tip-center → outer-bottom-left
+//   Right <  : outer-top-right → tip-center → outer-bottom-right
+// ═══════════════════════════════════════════════════════════════
+function getChevrons() {
+  // Card ends around 34% down, bottom ~80%
+  const yTop = H * .36;
+  const yBot = H * .82;
+  const yMid = (yTop + yBot) / 2;
+
+  // Left chevron >
+  const lOuter = W * .04;
+  const lTip   = W * .38;  // tip — pulled left to open gap
+
+  // Right chevron <
+  const rOuter = W * .96;
+  const rTip   = W * .62;  // tip — pulled right to open gap
+
+  return {
+    left:  { top:{ x:lOuter, y:yTop }, tip:{ x:lTip, y:yMid }, bot:{ x:lOuter, y:yBot } },
+    right: { top:{ x:rOuter, y:yTop }, tip:{ x:rTip, y:yMid }, bot:{ x:rOuter, y:yBot } },
+  };
+}
+
+// All 4 line segments as collision objects
+function getSegments() {
+  const ch = getChevrons();
+  return [
+    { ax:ch.left.top.x,  ay:ch.left.top.y,  bx:ch.left.tip.x,  by:ch.left.tip.y  }, // left upper
+    { ax:ch.left.tip.x,  ay:ch.left.tip.y,  bx:ch.left.bot.x,  by:ch.left.bot.y  }, // left lower
+    { ax:ch.right.top.x, ay:ch.right.top.y, bx:ch.right.tip.x, by:ch.right.tip.y }, // right upper
+    { ax:ch.right.tip.x, ay:ch.right.tip.y, bx:ch.right.bot.x, by:ch.right.bot.y }, // right lower
+  ];
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DRAW X  — thick neon blue chevrons
+// ═══════════════════════════════════════════════════════════════
+let glowT = 0;
+// Which segments are currently lit (on recent bounce)
+const litSegs = new Set();
+
+function drawChevronArm(ax,ay,bx,by,lit) {
+  // Glow layer
+  xCtx.save();
+  xCtx.shadowBlur  = lit ? 35 : 18;
+  xCtx.shadowColor = lit ? 'rgba(29,233,245,1)' : 'rgba(29,233,245,0.7)';
+  xCtx.beginPath();
+  xCtx.moveTo(ax,ay); xCtx.lineTo(bx,by);
+  xCtx.strokeStyle = lit ? 'rgba(29,233,245,1)' : 'rgba(29,233,245,0.75)';
+  xCtx.lineWidth   = lit ? 14 : 11;
+  xCtx.lineCap     = 'round';
+  xCtx.stroke();
+  xCtx.restore();
+
+  // Bright white core
+  xCtx.beginPath();
+  xCtx.moveTo(ax,ay); xCtx.lineTo(bx,by);
+  xCtx.strokeStyle = lit ? 'rgba(220,252,255,0.95)' : 'rgba(200,245,255,0.55)';
+  xCtx.lineWidth   = lit ? 4.5 : 3;
+  xCtx.lineCap     = 'round';
+  xCtx.stroke();
+}
+
+function drawX() {
+  xCtx.clearRect(0,0,W,H);
+  glowT += .02;
+  const segs = getSegments();
+  segs.forEach((s,i)=>{
+    drawChevronArm(s.ax,s.ay,s.bx,s.by, litSegs.has(i));
+  });
+}
+
+// Light a segment briefly on collision
+function flashSeg(i) {
+  litSegs.add(i);
+  setTimeout(()=>litSegs.delete(i), 100);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHYSICS BALL
+// ═══════════════════════════════════════════════════════════════
+const BALL_R    = 26;   // radius in px
+const GRAVITY   = 0.22;
+const BOUNCE    = 0.78; // restitution
+const FRICTION  = 0.997;
+const MIN_SPEED = 3.0;
+const SEG_THICK = 9;    // treat segment as having half-width
+
+let bx, by, vx, vy;
+
+function initBall() {
+  bx = W * .38;
+  by = H * .48;
+  vx =  4.2;
+  vy = -3.1;
+}
+
+// Closest point on segment AB to point P
+function closestPt(px,py,ax,ay,bxs,bys) {
+  const dx=bxs-ax, dy=bys-ay;
+  const len2=dx*dx+dy*dy;
+  if(len2<.0001) return {x:ax,y:ay};
+  const t=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/len2));
+  return {x:ax+t*dx, y:ay+t*dy};
+}
+
+// Normal of segment pointing toward P
+function segNorm(ax,ay,bxs,bys,px,py) {
+  const dx=bxs-ax, dy=bys-ay, len=Math.sqrt(dx*dx+dy*dy);
+  let nx=-dy/len, ny=dx/len;
+  if((px-ax)*nx+(py-ay)*ny<0){nx=-nx;ny=-ny;}
+  return {nx,ny};
+}
+
+function stepPhysics() {
+  // Apply gravity
+  vy += GRAVITY;
+  // Drag
+  vx *= FRICTION;
+  vy *= FRICTION;
+  // Move
+  bx += vx;
+  by += vy;
+
+  const segs = getSegments();
+
+  // Bounce off chevron segments
+  segs.forEach((s,i)=>{
+    const cp   = closestPt(bx,by,s.ax,s.ay,s.bx,s.by);
+    const dx   = bx-cp.x, dy=by-cp.y;
+    const dist = Math.sqrt(dx*dx+dy*dy);
+    const minD = BALL_R + SEG_THICK;
+    if(dist < minD && dist > .001) {
+      const {nx,ny} = segNorm(s.ax,s.ay,s.bx,s.by,bx,by);
+      // Push out
+      const overlap = minD - dist;
+      bx += nx*overlap;
+      by += ny*overlap;
+      // Reflect
+      const dot = vx*nx+vy*ny;
+      vx = (vx - 2*dot*nx) * BOUNCE;
+      vy = (vy - 2*dot*ny) * BOUNCE;
+      flashSeg(i);
+      onBounce(); // increment stats on each hit
+    }
+  });
+
+  // Left / right walls
+  if(bx - BALL_R < 0)       { bx=BALL_R;   vx=Math.abs(vx)*BOUNCE; }
+  if(bx + BALL_R > W)       { bx=W-BALL_R; vx=-Math.abs(vx)*BOUNCE; }
+
+  // Top wall (below card)
+  const CARD_BOTTOM = H * .355;
+  if(by - BALL_R < CARD_BOTTOM) { by=CARD_BOTTOM+BALL_R; vy=Math.abs(vy)*BOUNCE; }
+
+  // ── Ball falls off the bottom → reset from top ──────────────
+  if(by - BALL_R > H) {
+    bx = W * (.3 + Math.random() * .4);   // random X in middle zone
+    by = CARD_BOTTOM + BALL_R + 10;
+    vx = (Math.random() > .5 ? 1 : -1) * (3 + Math.random() * 3);
+    vy = 1 + Math.random() * 2;
+    // Reset stats for next profile cycle
+    nextProfile();
+  }
+
+  // Minimum speed so ball never dies mid-air
+  const spd = Math.sqrt(vx*vx+vy*vy);
+  if(spd < MIN_SPEED) {
+    const sc = MIN_SPEED / (spd||1);
+    vx *= sc; vy *= sc;
+  }
+
+  // Position ball div
+  ballEl.style.left = (bx - BALL_R) + 'px';
+  ballEl.style.top  = (by - BALL_R) + 'px';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// STAT COUNTERS  — numbers race upward as ball bounces
+// ═══════════════════════════════════════════════════════════════
+let curProfile = null;
+let displayVals = [0,0,0];
+let targetVals  = [0,0,0];
+
+function fmt(n) {
+  n = Math.round(n);
+  if(n>=1e6) return (n/1e6).toFixed(1).replace(/\.0$/,'')+'M';
+  if(n>=1e3) return (n/1e3).toFixed(1).replace(/\.0$/,'')+'K';
+  return String(n);
+}
+
+// Called every bounce — nudge displayed values toward target
+function onBounce() {
+  displayVals = displayVals.map((v,i)=>{
+    const t = targetVals[i];
+    if(v >= t) return t;                          // already at cap
+    const chunk = t * (.05 + Math.random()*.09);
+    return Math.min(v + chunk, t);
+  });
+  sv.forEach((el,i)=>el.textContent=fmt(displayVals[i]));
+}
+
+// Smooth counter (runs every frame, slow drift toward target)
+function tickCounters() {
+  let changed = false;
+  displayVals = displayVals.map((v,i)=>{
+    const t = targetVals[i];
+    if(Math.abs(v-t) < 1) return t;
+    changed = true;
+    return v + (t-v)*0.008;
+  });
+  if(changed) sv.forEach((el,i)=>el.textContent=fmt(displayVals[i]));
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PROFILE SWITCHER — auto-cycles every ~4s
+// ═══════════════════════════════════════════════════════════════
+let profIdx = 0;
+
+function loadProfile(p) {
+  curProfile = p;
+  avEl.textContent = p.emoji||'👤';
+  avEl.style.fontSize = '28px';
+  unameEl.textContent = p.name;
+  vbadge.style.display = p.verified ? 'flex' : 'none';
+  ballEl.textContent  = p.emoji||'👤';
+  ballEl.style.fontSize = '20px';
+  // Reset counters to 0, set new targets
+  displayVals = [0,0,0];
+  targetVals  = [p.following, p.followers, p.likes];
+  sv.forEach(el=>el.textContent='0');
+}
+
+function nextProfile() {
+  loadProfile(PROFILES[profIdx % PROFILES.length]);
+  profIdx++;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MAIN LOOP
+// ═══════════════════════════════════════════════════════════════
+function frame() {
+  drawBg();
+  drawX();
+  stepPhysics();
+  tickCounters();
+  requestAnimationFrame(frame);
+}
+
+// ── Init ──
+resize();
+initBall();
+nextProfile();
+frame();
+
+window.addEventListener('resize', ()=>{
+  resize();
+  initBall();
+});
+</script>
+</body>
+</html>
